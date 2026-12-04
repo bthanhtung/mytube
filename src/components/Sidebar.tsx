@@ -63,7 +63,7 @@ export function Sidebar({
   onOpenGateModal,
 }: SidebarProps) {
   const navItems: { id: NavSection; label: string; icon: typeof Home; count?: number }[] = [
-    { id: 'home', label: 'HN Feed', icon: Home },
+    { id: 'home', label: 'Home', icon: Home },
     {
       id: 'subscriptions',
       label: 'Subscriptions',

@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpDown,
+  Check,
   Filter,
   Flame,
+  Layers,
   Loader2,
   RotateCcw,
+  Rss,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
@@ -36,12 +39,20 @@ import { WatchView } from './components/WatchView';
 import { HnGateModal } from './components/HnGateModal';
 import { SubscriptionsView } from './components/SubscriptionsView';
 import { SubscriptionWatchView } from './components/SubscriptionWatchView';
+import { SubscriptionVideoCard } from './components/SubscriptionVideoCard';
+
+type HomeFeedSource = 'mix' | 'subs' | 'hn';
+
+type HomeFeedItem =
+  | { kind: 'sub'; video: SubscriptionVideo }
+  | { kind: 'hn'; video: HnVideoSummary };
 
 const STORAGE_KEYS = {
   watchLater: 'mytube_watch_later',
   liked: 'mytube_liked',
   history: 'mytube_history',
   theme: 'mytube_theme',
+  homeSource: 'mytube_home_source',
 };
 
 function readStoredList(key: string): string[] {
@@ -95,6 +106,15 @@ export default function App() {
   const [activeSection, setActiveSection] = useState<NavSection>(() => {
     const tab = new URLSearchParams(window.location.search).get('tab');
     return tab === 'subscriptions' ? 'subscriptions' : 'home';
+  });
+  const [homeSource, setHomeSource] = useState<HomeFeedSource>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.homeSource);
+      if (saved === 'mix' || saved === 'subs' || saved === 'hn') return saved;
+    } catch {
+      // ignore
+    }
+    return 'mix';
   });
 
   // Google OAuth status for 1-click Connect YouTube
@@ -191,6 +211,14 @@ export default function App() {
     }
   }, [historyIds]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.homeSource, homeSource);
+    } catch {
+      // ignore
+    }
+  }, [homeSource]);
+
   // Debounce search input (160ms) to minimize API calls & CPU
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(searchInput), 160);
@@ -267,16 +295,21 @@ export default function App() {
     return () => controller.abort();
   }, [reloadStats]);
 
-  // Fetch Subscriptions RSS feed when viewing Subscriptions section
+  // Fetch Subscriptions RSS feed when viewing Subscriptions OR Home (Mix / My Subs)
+  const shouldLoadSubsFeed =
+    activeSection === 'subscriptions' ||
+    (activeSection === 'home' && homeSource !== 'hn' && subscribedChannels.length > 0);
+
   useEffect(() => {
-    if (activeSection !== 'subscriptions') return;
+    if (!shouldLoadSubsFeed) return;
     const controller = new AbortController();
     setLoadingSubs(true);
     setSubsError(null);
 
     fetchSubscriptionsFeed(
       {
-        channelId: selectedSubChannelId || undefined,
+        channelId:
+          activeSection === 'subscriptions' ? selectedSubChannelId || undefined : undefined,
         q: debouncedQuery || undefined,
         hideShorts,
         refresh: subsReloadTick > 0,
@@ -297,7 +330,15 @@ export default function App() {
       });
 
     return () => controller.abort();
-  }, [activeSection, selectedSubChannelId, debouncedQuery, hideShorts, subsReloadTick]);
+  }, [
+    shouldLoadSubsFeed,
+    activeSection,
+    selectedSubChannelId,
+    debouncedQuery,
+    hideShorts,
+    subsReloadTick,
+    subscribedChannels.length,
+  ]);
 
   // Fetch filtered videos from Rust backend
   const isPersonalSection =
@@ -541,6 +582,46 @@ export default function App() {
     debouncedQuery.trim() !== '' ||
     activeSection !== 'home';
 
+  const subChannelMap = useMemo(
+    () => new Map(subscribedChannels.map((c) => [c.channelId, c])),
+    [subscribedChannels]
+  );
+
+  // Unified Home items combining My Subscriptions + HN Recommended according to homeSource
+  const isHomeMode = activeSection === 'home' && !selectedChannel && selectedEra === 'all';
+  const effectiveHomeSource: HomeFeedSource = isHomeMode ? homeSource : 'hn';
+
+  const homeFeedItems = useMemo<HomeFeedItem[]>(() => {
+    if (effectiveHomeSource === 'hn') {
+      return displayedVideos.map((video) => ({ kind: 'hn', video }));
+    }
+    if (effectiveHomeSource === 'subs') {
+      return subFeedVideos.map((video) => ({ kind: 'sub', video }));
+    }
+    // 'mix': interleave 2 fresh subscribed uploads : 1 timeless HN classic (deduped by video ID)
+    const out: HomeFeedItem[] = [];
+    const seen = new Set<string>();
+    let si = 0;
+    let hi = 0;
+    while (si < subFeedVideos.length || hi < displayedVideos.length) {
+      for (let k = 0; k < 2 && si < subFeedVideos.length; k++) {
+        const v = subFeedVideos[si++];
+        if (!seen.has(v.id)) {
+          seen.add(v.id);
+          out.push({ kind: 'sub', video: v });
+        }
+      }
+      if (hi < displayedVideos.length) {
+        const v = displayedVideos[hi++];
+        if (!seen.has(v.id)) {
+          seen.add(v.id);
+          out.push({ kind: 'hn', video: v });
+        }
+      }
+    }
+    return out;
+  }, [effectiveHomeSource, displayedVideos, subFeedVideos]);
+
   const sectionHeading = useMemo(() => {
     if (selectedChannel) return `Channel: ${selectedChannel}`;
     switch (activeSection) {
@@ -555,11 +636,14 @@ export default function App() {
       case 'liked':
         return 'Liked Videos';
       default:
-        return selectedEra !== 'all'
-          ? `HN Classics First Recommended ${selectedEra}`
-          : 'Repeatedly Recommended on Hacker News';
+        if (selectedEra !== 'all') return `HN Classics First Recommended ${selectedEra}`;
+        if (homeSource === 'subs') return 'My Subscribed Channels';
+        if (homeSource === 'mix' && subscribedChannels.length > 0) {
+          return 'Home · My Subscriptions + HN Classics';
+        }
+        return 'Repeatedly Recommended on Hacker News';
     }
-  }, [activeSection, selectedChannel, selectedEra]);
+  }, [activeSection, selectedChannel, selectedEra, homeSource, subscribedChannels.length]);
 
   const isOverlaySidebar = Boolean(activeVideoId || activeSubVideo) || isMobileViewport;
 
@@ -636,7 +720,6 @@ export default function App() {
               }}
               onBackToSubscriptions={() => {
                 setActiveSubVideo(null);
-                setActiveSection('subscriptions');
               }}
               onUnsubscribe={(cid) => void handleRemoveSubscription(cid)}
               onNotify={showToast}
@@ -740,56 +823,130 @@ export default function App() {
             />
           ) : (
             <div className="w-full">
-              {/* Sticky YouTube Category Chips Strip */}
+              {/* Sticky Home Source Switcher + Category Chips Strip */}
               {!isPersonalSection && (
                 <div className="sticky top-14 z-30 bg-[var(--yt-bg)]/95 backdrop-blur-md border-b border-[var(--yt-border)] px-4 sm:px-6 py-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
-                  {categories.map((cat) => {
-                    const active = selectedCategory === cat;
-                    return (
+                  {isHomeMode && (
+                    <>
+                      <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--yt-surface)] border border-[var(--yt-border)] shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setHomeSource('mix')}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            homeSource === 'mix'
+                              ? 'bg-[#ff6600] text-white'
+                              : 'text-[var(--yt-text-secondary)] hover:text-[var(--yt-text)]'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          All (Mix)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHomeSource('subs')}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            homeSource === 'subs'
+                              ? 'bg-emerald-600 text-white'
+                              : 'text-[var(--yt-text-secondary)] hover:text-[var(--yt-text)]'
+                          }`}
+                        >
+                          <Rss className="w-3.5 h-3.5" />
+                          My Subscriptions
+                          {subscribedChannels.length > 0 && (
+                            <span className="opacity-80">({subscribedChannels.length})</span>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setHomeSource('hn')}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                            homeSource === 'hn'
+                              ? 'bg-[#ff6600] text-white'
+                              : 'text-[var(--yt-text-secondary)] hover:text-[var(--yt-text)]'
+                          }`}
+                        >
+                          <Flame className="w-3.5 h-3.5" />
+                          HN Recommended
+                        </button>
+                      </div>
+                      <span className="h-5 w-px bg-[var(--yt-border)] shrink-0 mx-0.5" />
+                    </>
+                  )}
+
+                  {effectiveHomeSource !== 'subs' ? (
+                    categories.map((cat) => {
+                      const active = selectedCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setSelectedCategory(cat)}
+                          className={`px-3 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--yt-chip-active-bg)] text-[var(--yt-chip-active-text)]'
+                              : 'bg-[var(--yt-chip-bg)] hover:bg-[var(--yt-chip-hover)] text-[var(--yt-text)]'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })
+                  ) : (
+                    <div className="flex items-center gap-2">
                       <button
-                        key={cat}
                         type="button"
-                        onClick={() => setSelectedCategory(cat)}
-                        className={`px-3 py-1.5 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[var(--yt-chip-active-bg)] text-[var(--yt-chip-active-text)]'
-                            : 'bg-[var(--yt-chip-bg)] hover:bg-[var(--yt-chip-hover)] text-[var(--yt-text)]'
+                        onClick={() => setHideShorts((prev) => !prev)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
+                          hideShorts
+                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35'
+                            : 'bg-[var(--yt-chip-bg)] text-[var(--yt-text-secondary)] border-transparent'
                         }`}
                       >
-                        {cat}
+                        {hideShorts && <Check className="w-3.5 h-3.5" />}
+                        Hide Shorts
                       </button>
-                    );
-                  })}
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('subscriptions')}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--yt-chip-bg)] hover:bg-[var(--yt-chip-hover)] text-[var(--yt-text)] whitespace-nowrap cursor-pointer"
+                      >
+                        Sync / Manage Channels →
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
               <div className="px-4 sm:px-6 pt-5 pb-14 max-w-[1800px] mx-auto">
                 {/* Compact HN Curated Banner */}
-                {activeSection === 'home' && !hasActiveFilters && stats && (
-                  <div className="mb-5 p-4 rounded-2xl bg-gradient-to-r from-[#ff6600]/15 via-[var(--yt-surface)] to-[var(--yt-surface)] border border-[#ff6600]/25 flex flex-wrap items-center justify-between gap-4">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#ff6600]">
-                        <Flame className="w-4 h-4" />
-                        Hacker News Perennial Video Archive
+                {activeSection === 'home' &&
+                  effectiveHomeSource === 'hn' &&
+                  !hasActiveFilters &&
+                  stats && (
+                    <div className="mb-5 p-4 rounded-2xl bg-gradient-to-r from-[#ff6600]/15 via-[var(--yt-surface)] to-[var(--yt-surface)] border border-[#ff6600]/25 flex flex-wrap items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#ff6600]">
+                          <Flame className="w-4 h-4" />
+                          Hacker News Perennial Video Archive
+                        </div>
+                        <p className="mt-1 text-sm text-[var(--yt-text)]/90 max-w-2xl">
+                          Zero algorithm slop. Only the{' '}
+                          <strong>{stats.totalVideos} timeless talks, lectures &amp; deep dives</strong>{' '}
+                          that Hacker News readers keep citing year after year (
+                          {stats.earliestYear}–{stats.latestYear},{' '}
+                          {stats.totalRecommendations.toLocaleString()}+ verified HN mentions).
+                        </p>
                       </div>
-                      <p className="mt-1 text-sm text-[var(--yt-text)]/90 max-w-2xl">
-                        Zero algorithm slop. Only the{' '}
-                        <strong>{stats.totalVideos} timeless talks, lectures &amp; deep dives</strong>{' '}
-                        that Hacker News readers keep citing year after year (
-                        {stats.earliestYear}–{stats.latestYear},{' '}
-                        {stats.totalRecommendations.toLocaleString()}+ verified HN mentions).
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setGateModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#ff6600] hover:bg-[#e55b00] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        Test a YouTube URL
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setGateModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#ff6600] hover:bg-[#e55b00] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
-                    >
-                      <Sparkles className="w-3.5 h-3.5" />
-                      Test a YouTube URL
-                    </button>
-                  </div>
-                )}
+                  )}
 
                 {/* Feed Heading + Duration & Sort Controls */}
                 <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -798,7 +955,7 @@ export default function App() {
                       {sectionHeading}
                     </h1>
                     <span className="text-xs px-2 py-0.5 rounded-full bg-[var(--yt-bg-elevated)] text-[var(--yt-text-secondary)] font-medium">
-                      {displayedVideos.length} {displayedVideos.length === 1 ? 'video' : 'videos'}
+                      {homeFeedItems.length} {homeFeedItems.length === 1 ? 'video' : 'videos'}
                     </span>
                     {hasActiveFilters && (
                       <button
@@ -812,7 +969,7 @@ export default function App() {
                     )}
                   </div>
 
-                  {!isPersonalSection && (
+                  {!isPersonalSection && effectiveHomeSource !== 'subs' && (
                     <div className="flex items-center flex-wrap gap-2">
                       <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[var(--yt-surface)] border border-[var(--yt-border)] text-xs">
                         <Filter className="w-3.5 h-3.5 text-[var(--yt-text-secondary)]" />
@@ -858,7 +1015,8 @@ export default function App() {
                 </div>
 
                 {/* Video Grid / States */}
-                {loadingFeed ? (
+                {(effectiveHomeSource === 'subs' && loadingSubs) ||
+                (effectiveHomeSource !== 'subs' && loadingFeed) ? (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
                     {Array.from({ length: 8 }).map((_, idx) => (
                       <div key={idx} className="animate-pulse flex flex-col gap-2.5">
@@ -873,53 +1031,103 @@ export default function App() {
                       </div>
                     ))}
                   </div>
-                ) : feedError ? (
+                ) : feedError && effectiveHomeSource !== 'subs' ? (
                   <div className="p-8 rounded-2xl bg-[var(--yt-surface)] border border-red-500/30 text-center max-w-lg mx-auto my-10">
                     <p className="text-sm font-semibold text-red-400">{feedError}</p>
                     <p className="mt-2 text-xs text-[var(--yt-text-secondary)]">
                       Make sure the MyTube Rust backend server is running on port 3001.
                     </p>
                   </div>
-                ) : displayedVideos.length === 0 ? (
+                ) : homeFeedItems.length === 0 ? (
                   <div className="py-20 text-center max-w-md mx-auto">
-                    <p className="text-base font-semibold">No matching HN-verified videos</p>
-                    <p className="mt-1.5 text-sm text-[var(--yt-text-secondary)]">
-                      {isPersonalSection
-                        ? `Your ${sectionHeading.toLowerCase()} list is empty.`
-                        : 'Try clearing a filter, or test a YouTube URL directly against the MyTube HN Gate.'}
-                    </p>
-                    <div className="mt-4 flex items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => navigateHome(true)}
-                        className="px-4 py-2 rounded-full bg-[var(--yt-bg-elevated)] hover:bg-[var(--yt-bg-hover)] text-xs font-semibold cursor-pointer"
-                      >
-                        Show All Classics
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGateModalOpen(true)}
-                        className="px-4 py-2 rounded-full bg-[#ff6600] hover:bg-[#e55b00] text-white text-xs font-semibold cursor-pointer"
-                      >
-                        Check URL on HN Gate
-                      </button>
-                    </div>
+                    {effectiveHomeSource === 'subs' ? (
+                      <>
+                        <Rss className="w-9 h-9 text-emerald-400 mx-auto mb-3" />
+                        <p className="text-base font-semibold">
+                          {subscribedChannels.length === 0
+                            ? 'Chưa có kênh YouTube nào được sync'
+                            : 'Không có video nào khớp tìm kiếm'}
+                        </p>
+                        <p className="mt-1.5 text-sm text-[var(--yt-text-secondary)]">
+                          {subscribedChannels.length === 0
+                            ? 'Bấm nút bên dưới để sync 1-click từ YouTube hoặc tìm thêm kênh bạn thích.'
+                            : 'Thử tắt Hide Shorts hoặc xóa từ khóa tìm kiếm.'}
+                        </p>
+                        <div className="mt-4 flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setActiveSection('subscriptions')}
+                            className="px-4 py-2 rounded-full bg-[#ff0000] hover:bg-[#d90000] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Sync / Add YouTube Channels →
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setHomeSource('hn')}
+                            className="px-4 py-2 rounded-full bg-[var(--yt-bg-elevated)] hover:bg-[var(--yt-bg-hover)] text-xs font-semibold cursor-pointer"
+                          >
+                            Xem HN Recommended
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-base font-semibold">No matching HN-verified videos</p>
+                        <p className="mt-1.5 text-sm text-[var(--yt-text-secondary)]">
+                          {isPersonalSection
+                            ? `Your ${sectionHeading.toLowerCase()} list is empty.`
+                            : 'Try clearing a filter, or test a YouTube URL directly against the MyTube HN Gate.'}
+                        </p>
+                        <div className="mt-4 flex items-center justify-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => navigateHome(true)}
+                            className="px-4 py-2 rounded-full bg-[var(--yt-bg-elevated)] hover:bg-[var(--yt-bg-hover)] text-xs font-semibold cursor-pointer"
+                          >
+                            Show All Classics
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setGateModalOpen(true)}
+                            className="px-4 py-2 rounded-full bg-[#ff6600] hover:bg-[#e55b00] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            Check URL on HN Gate
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-4 gap-y-8">
-                    {displayedVideos.map((video) => (
-                      <VideoCard
-                        key={video.id}
-                        video={video}
-                        isInWatchLater={watchLaterIds.includes(video.id)}
-                        onSelect={navigateToVideo}
-                        onToggleWatchLater={toggleWatchLater}
-                        onSelectChannel={(ch) => {
-                          setActiveSection('home');
-                          setSelectedChannel(ch);
-                        }}
-                      />
-                    ))}
+                    {homeFeedItems.map((item) =>
+                      item.kind === 'sub' ? (
+                        <SubscriptionVideoCard
+                          key={`sub-${item.video.id}`}
+                          video={item.video}
+                          channelMeta={subChannelMap.get(item.video.channelId)}
+                          onWatch={(vid) => {
+                            setActiveSubVideo(vid);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          onSelectChannel={(cid) => {
+                            setActiveSection('subscriptions');
+                            setSelectedSubChannelId(cid);
+                          }}
+                        />
+                      ) : (
+                        <VideoCard
+                          key={`hn-${item.video.id}`}
+                          video={item.video}
+                          isInWatchLater={watchLaterIds.includes(item.video.id)}
+                          onSelect={navigateToVideo}
+                          onToggleWatchLater={toggleWatchLater}
+                          onSelectChannel={(ch) => {
+                            setActiveSection('home');
+                            setSelectedChannel(ch);
+                          }}
+                        />
+                      )
+                    )}
                   </div>
                 )}
               </div>
