@@ -4,6 +4,8 @@
 
 Powered by an ultra-lean **Rust backend** (~2.5 MB stripped single binary, **~3.3 MB RAM** at idle) and a fast **React + TypeScript + Tailwind CSS** frontend.
 
+![MyTube Demo Preview](./docs/preview.svg)
+
 ---
 
 ## Why MyTube?
