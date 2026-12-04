@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MyTube Sync</title>
+    <style>
+      body {
+        margin: 0;
+        width: 300px;
+        background: #0f0f0f;
+        color: #f1f1f1;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        padding: 16px;
+        box-sizing: border-box;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+      .play {
+        width: 28px;
+        height: 20px;
+        border-radius: 5px;
+        background: #ff0000;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .play::after {
+        content: "";
+        border-top: 4px solid transparent;
+        border-bottom: 4px solid transparent;
+        border-left: 7px solid #fff;
+        margin-left: 2px;
+      }
+      .title {
+        font-size: 16px;
+        font-weight: 700;
+      }
+      .badge {
+        font-size: 10px;
+        font-weight: 800;
+        padding: 2px 5px;
+        border-radius: 4px;
+        background: #ff6600;
+        color: #fff;
+      }
+      p {
+        margin: 0 0 14px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #aaa;
+      }
+      button {
+        width: 100%;
+        padding: 10px 14px;
+        border: none;
+        border-radius: 999px;
+        background: #ff0000;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) {
+        background: #d90000;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      .status {
+        margin-top: 12px;
+        font-size: 12px;
+        line-height: 1.45;
+        border-radius: 10px;
+        padding: 10px;
+        display: none;
+      }
+      .status.ok {
+        display: block;
+        background: rgba(16, 185, 129, 0.14);
+        color: #6ee7b7;
+        border: 1px solid rgba(16, 185, 129, 0.3);
+      }
+      .status.err {
+        display: block;
+        background: rgba(239, 68, 68, 0.14);
+        color: #fca5a5;
+        border: 1px solid rgba(239, 68, 68, 0.3);
+      }
+      .footer {
+        margin-top: 12px;
+        text-align: center;
+      }
+      .footer a {
+        color: #ff6600;
+        font-size: 12px;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      .footer a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="brand">
+      <span class="play"></span>
+      <span class="title">MyTube</span>
+      <span class="badge">SYNC</span>
+    </div>
+    <p>
+      1-click đồng bộ toàn bộ kênh bạn đã đăng ký trên YouTube vào MyTube (không cần Google Cloud, không cần API key).
+    </p>
+    <button id="syncBtn">Sync from your YouTube profile</button>
+    <div id="status" class="status"></div>
+    <div class="footer">
+      <a href="http://127.0.0.1:3001/?tab=subscriptions" target="_blank">Open MyTube Subscriptions →</a>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

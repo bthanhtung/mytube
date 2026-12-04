@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "MyTube — 1-Click YouTube Sync",
+  "version": "1.0.0",
+  "description": "1-click sync your subscribed YouTube channels directly into MyTube using your existing Chrome YouTube session.",
+  "icons": {
+    "128": "icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Sync YouTube → MyTube"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "http://127.0.0.1:3001/*",
+    "http://localhost:3001/*",
+    "http://localhost:5173/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1:3001/*",
+        "http://localhost:3001/*",
+        "http://localhost:5173/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
