@@ -2,6 +2,7 @@
   "name": "mytube",
   "private": true,
   "version": "1.0.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
   "description": "MyTube — A YouTube-style video library restricted strictly to videos repeatedly recommended on Hacker News over the years.",
   "type": "module",
   "scripts": {

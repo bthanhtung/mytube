@@ -153,4 +153,8 @@ MyTube/
 
 ## License
 
-MIT
+Copyright (c) 2026 **TungDaDev** ([@bthanhtung](https://github.com/bthanhtung)).
+
+Licensed under the **[PolyForm Noncommercial License 1.0.0](./LICENSE)** (`PolyForm-Noncommercial-1.0.0`):
+- **Free for noncommercial use**: You may read, run, modify, and share this project for personal, educational, and noncommercial purposes.
+- **Commercial use prohibited without permission**: Any commercial use (including selling, hosting as a paid service, or internal commercial business use) is strictly prohibited without prior written permission from the author. For commercial licensing inquiries, contact `bthanhtung.se@gmail.com`.
