@@ -97,7 +97,9 @@ export default function App() {
     }
   });
 
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => window.innerWidth >= 1024);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(
+    () => window.innerWidth >= 1024 && !getVideoIdFromUrl()
+  );
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
     () => window.matchMedia('(max-width: 767px)').matches
   );
@@ -120,7 +122,7 @@ export default function App() {
   // Google OAuth status for 1-click Connect YouTube
   const [googleOAuthConfigured, setGoogleOAuthConfigured] = useState(false);
   const [googleRedirectUri, setGoogleRedirectUri] = useState(
-    'http://127.0.0.1:3001/api/auth/google/callback'
+    'http://localhost:3001/api/auth/google/callback'
   );
 
   // Subscriptions state
@@ -434,9 +436,7 @@ export default function App() {
     window.history.pushState({}, '', url.toString());
     setActiveSubVideo(null);
     setActiveVideoId(videoId);
-    if (window.innerWidth < 1280) {
-      setSidebarOpen(false);
-    }
+    setSidebarOpen(false);
   }, []);
 
   const navigateHome = useCallback((resetFilters = false) => {
@@ -818,6 +818,7 @@ export default function App() {
               onRemoveChannel={handleRemoveSubscription}
               onWatchVideo={(vid) => {
                 setActiveSubVideo(vid);
+                setSidebarOpen(false);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             />
@@ -1107,6 +1108,7 @@ export default function App() {
                           channelMeta={subChannelMap.get(item.video.channelId)}
                           onWatch={(vid) => {
                             setActiveSubVideo(vid);
+                            setSidebarOpen(false);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           onSelectChannel={(cid) => {

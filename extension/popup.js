@@ -8,7 +8,7 @@ syncBtn.addEventListener('click', () => {
   statusEl.textContent = '';
 
   chrome.runtime.sendMessage(
-    { type: 'MYTUBE_SYNC', origin: 'http://127.0.0.1:3001' },
+    { type: 'MYTUBE_SYNC', origin: 'http://localhost:3001' },
     (res) => {
       syncBtn.disabled = false;
       syncBtn.textContent = 'Sync from your YouTube profile';

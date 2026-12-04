@@ -10,9 +10,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use axum::extract::{Path, Query, State};
+use axum::extract::{Path, Query, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Redirect};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -160,6 +161,10 @@ async fn async_main() {
         app = app.fallback_service(spa_service);
     }
 
+    // Redirect browser requests on numeric IP `127.0.0.1` to `localhost` because
+    // YouTube's embed player rejects numeric IP Referer headers ("This video is unavailable").
+    app = app.layer(middleware::from_fn(redirect_ip_to_localhost));
+
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = tokio::net::TcpListener::bind(addr)
         .await
@@ -167,7 +172,7 @@ async fn async_main() {
 
     let m = read_process_metrics();
     println!(
-        "MyTube Rust server listening on http://{addr} | {video_count} verified HN videos | Google OAuth={} | runtime=single-thread | RSS={:.1} MB",
+        "MyTube Rust server listening on http://localhost:{port} | {video_count} verified HN videos | Google OAuth={} | runtime=single-thread | RSS={:.1} MB",
         if oauth_enabled { "enabled" } else { "unconfigured" },
         m.rss_mb
     );
@@ -181,6 +186,24 @@ async fn async_main() {
         .with_graceful_shutdown(shutdown_signal())
         .await
         .expect("Server error");
+}
+
+async fn redirect_ip_to_localhost(req: Request, next: Next) -> Response {
+    let path = req.uri().path();
+    if !path.starts_with("/api/") {
+        if let Some(host) = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()) {
+            if let Some(rest) = host.strip_prefix("127.0.0.1") {
+                let path_and_query = req
+                    .uri()
+                    .path_and_query()
+                    .map(|pq| pq.as_str())
+                    .unwrap_or("/");
+                let target = format!("http://localhost{rest}{path_and_query}");
+                return Redirect::temporary(&target).into_response();
+            }
+        }
+    }
+    next.run(req).await
 }
 
 fn resolve_dist_dir() -> Option<PathBuf> {

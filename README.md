@@ -75,11 +75,11 @@ pnpm install && pnpm build
 # Compile the optimized Rust release binary
 cd backend && cargo build --release && cd ..
 
-# Start MyTube (serves both API + frontend on http://127.0.0.1:3001)
+# Start MyTube (serves both API + frontend on http://localhost:3001)
 ./backend/target/release/mytube-server
 ```
 
-Open **http://127.0.0.1:3001** in your browser.
+Open **http://localhost:3001** in your browser.
 
 ### 2. Development Mode (Vite HMR + Rust API)
 
@@ -106,7 +106,7 @@ Copy `.env.example` to `.env`, add your Google Cloud OAuth credentials (with **Y
 ```env
 GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET=your_client_secret
-GOOGLE_REDIRECT_URI=http://127.0.0.1:3001/api/auth/google/callback
+GOOGLE_REDIRECT_URI=http://localhost:3001/api/auth/google/callback
 ```
 
 MyTube only uses the access token once to import your channel list and immediately discards it (zero Google tokens stored on disk).

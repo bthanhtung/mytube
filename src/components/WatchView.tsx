@@ -124,9 +124,10 @@ export function WatchView({
     >
       <iframe
         key={video.id}
-        src={`https://www.youtube-nocookie.com/embed/${video.id}?rel=0&modestbranding=1`}
+        src={`https://www.youtube-nocookie.com/embed/${video.id}?rel=0`}
         title={video.title}
         className="w-full h-full border-0"
+        referrerPolicy="strict-origin-when-cross-origin"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
         allowFullScreen
       />

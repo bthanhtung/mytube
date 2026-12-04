@@ -31,7 +31,7 @@ impl GoogleOAuthConfig {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("http://127.0.0.1:{port}/api/auth/google/callback"));
+            .unwrap_or_else(|| format!("http://localhost:{port}/api/auth/google/callback"));
 
         Some(Self {
             client_id,
@@ -45,7 +45,7 @@ impl GoogleOAuthConfig {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("http://127.0.0.1:{port}/api/auth/google/callback"))
+            .unwrap_or_else(|| format!("http://localhost:{port}/api/auth/google/callback"))
     }
 }
 

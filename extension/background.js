@@ -4,7 +4,7 @@
  * via https://www.youtube.com/feed/channels and pushes them to MyTube.
  */
 
-const DEFAULT_MYTUBE_ORIGIN = 'http://127.0.0.1:3001';
+const DEFAULT_MYTUBE_ORIGIN = 'http://localhost:3001';
 
 function extractJsonObjectAfter(html, marker) {
   const idx = html.indexOf(marker);
