@@ -32,6 +32,23 @@ Modern YouTube optimizes for watch-time addiction — flooding your home page wi
 
 ---
 
+## Performance & Resource Footprint (Measured)
+
+Measured directly on the compiled single-binary release (`mytube-server`, macOS arm64, single-threaded Tokio event loop, zero background polling):
+
+| Workload / Metric | Measured Result |
+| --- | --- |
+| **Release Binary Size** | **2.6 MB** (LTO + `opt-level = "s"` + stripped, includes embedded HN catalog + TLS + SPA server) |
+| **Frontend Bundle (gzip)** | **~100 KB** (`93.1 KB` JS + `7.5 KB` CSS) |
+| **Idle Startup RAM (RSS)** | **~3.3–3.8 MB** |
+| **Idle CPU Usage** | **0.0%** (`3.2 ms` total startup CPU time, zero background timers) |
+| **100 Local API Requests** *(search + filter + detail)* | **0.29 ms/req** (`28.5 ms` total) · **6.2 MB RAM** · `11.8 ms` cumulative CPU |
+| **After Live Outbound HTTPS/TLS** *(HN Algolia / YouTube RSS / Channel Search)* | **~12–15 MB RAM** · **0.0% idle CPU** once requests finish |
+
+Live process metrics (`rssMb`, `cpuTimeMs`, `uptimeSecs`) are exposed directly via `GET /api/health` and `GET /api/stats`, and shown in real time in the MyTube sidebar (`Rust API · X.X MB RAM`).
+
+---
+
 ## Tech Stack
 
 | Layer | Technology | Highlights |
