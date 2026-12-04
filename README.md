@@ -20,7 +20,10 @@ Modern YouTube optimizes for watch-time addiction — flooding your home page wi
   - **Not logged into YouTube?** Search any channel name directly inside MyTube (zero API key, zero login) and click **Subscribe**.
   - **Already logged into YouTube on Chrome?** Use the bundled **1-Click Chrome Extension** (`extension/`) — or optional Google OAuth2 — to sync all your subscribed channels directly from your YouTube profile in 1 click.
   - **Hide Shorts** is enabled by default so short-form clutter stays out of your way.
-- **Privacy-First Watching** — Videos play via `youtube-nocookie.com` embeds with Theater Mode (`T`), Watch Later, Watch History, Liked Videos, and a distraction-free *Up Next* rail sourced strictly from HN classics or your own subscriptions.
+- **Privacy-First & Transparent Playback (Ads Policy)** —
+  - **MyTube itself is 100% ad-free**: zero banners, zero trackers, zero sponsored cards, zero algorithmic spam.
+  - **Inside the video player**: videos stream via YouTube's official privacy-enhanced `youtube-nocookie.com` embed — removing homepage, sidebar, feed, and Shorts ads as well as ad-personalization cookies. Because playback uses the official YouTube embed (keeping the Rust server ultra-lightweight and compliant), monetized channels may still show occasional YouTube pre-roll ads unless viewed with Brave, uBlock Origin, or YouTube Premium.
+  - Includes Theater Mode (`T`), Watch Later, Watch History, Liked Videos, and a distraction-free *Up Next* rail sourced strictly from HN classics or your own subscriptions.
 - **Ultra-Low RAM & CPU Usage** — Designed in Rust to run effortlessly on a laptop, Raspberry Pi, or tiny VPS:
   - Single-threaded Tokio event loop (`Builder::new_current_thread`) — no wasted worker thread stacks or background polling.
   - Compile-time embedded catalog with pre-lowercased search index (`Box<str>`) and pre-computed perennial scores.
