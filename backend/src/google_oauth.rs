@@ -63,15 +63,14 @@ impl OAuthStateStore {
 
     pub fn issue_state(&mut self) -> String {
         self.prune_expired();
-        if self.states.len() >= MAX_PENDING_STATES {
-            if let Some(oldest) = self
+        if self.states.len() >= MAX_PENDING_STATES
+            && let Some(oldest) = self
                 .states
                 .iter()
                 .min_by_key(|(_, ts)| *ts)
                 .map(|(k, _)| k.clone())
-            {
-                self.states.remove(&oldest);
-            }
+        {
+            self.states.remove(&oldest);
         }
         let token = generate_random_hex(16);
         self.states.insert(token.clone(), Instant::now());
@@ -131,6 +130,19 @@ struct YtSubscriptionItem {
 struct YtSubscriptionSnippet {
     title: Option<String>,
     resource_id: Option<YtResourceId>,
+    thumbnails: Option<YtThumbnails>,
+}
+
+#[derive(Deserialize)]
+struct YtThumbnails {
+    high: Option<YtThumbnail>,
+    medium: Option<YtThumbnail>,
+    default: Option<YtThumbnail>,
+}
+
+#[derive(Deserialize)]
+struct YtThumbnail {
+    url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -224,11 +236,23 @@ pub async fn exchange_and_fetch_subscriptions(
                     .title
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or_else(|| cid.clone());
+                let avatar_url = snippet
+                    .thumbnails
+                    .and_then(|t| t.medium.or(t.default).or(t.high))
+                    .and_then(|t| t.url)
+                    .map(|u| {
+                        if u.starts_with("//") {
+                            format!("https:{u}")
+                        } else {
+                            u
+                        }
+                    })
+                    .unwrap_or_default();
                 channels.push(SubscribedChannel {
                     url: format!("https://www.youtube.com/channel/{cid}"),
                     channel_id: cid,
                     name,
-                    avatar_url: String::new(),
+                    avatar_url,
                     added_at: now,
                 });
             }
@@ -304,10 +328,10 @@ fn generate_random_hex(num_bytes: usize) -> String {
     #[cfg(unix)]
     {
         use std::io::Read;
-        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
-            if f.read_exact(&mut buf).is_ok() {
-                filled = true;
-            }
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(&mut buf).is_ok()
+        {
+            filled = true;
         }
     }
 

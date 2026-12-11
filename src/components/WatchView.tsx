@@ -67,6 +67,9 @@ export function WatchView({
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         (e.key === 't' || e.key === 'T') &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
         document.activeElement?.tagName !== 'INPUT' &&
         document.activeElement?.tagName !== 'TEXTAREA'
       ) {

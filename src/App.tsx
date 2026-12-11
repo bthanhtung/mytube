@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Check,
@@ -134,6 +134,7 @@ export default function App() {
   const [refreshingSubs, setRefreshingSubs] = useState(false);
   const [subsError, setSubsError] = useState<string | null>(null);
   const [subsReloadTick, setSubsReloadTick] = useState(0);
+  const forceSubsRefreshRef = useRef(false);
 
   // Filter & Search state
   const [searchInput, setSearchInput] = useState('');
@@ -308,13 +309,16 @@ export default function App() {
     setLoadingSubs(true);
     setSubsError(null);
 
+    const shouldForceRefresh = forceSubsRefreshRef.current;
+    forceSubsRefreshRef.current = false;
+
     fetchSubscriptionsFeed(
       {
         channelId:
           activeSection === 'subscriptions' ? selectedSubChannelId || undefined : undefined,
         q: debouncedQuery || undefined,
         hideShorts,
-        refresh: subsReloadTick > 0,
+        refresh: shouldForceRefresh,
       },
       controller.signal
     )
@@ -713,6 +717,9 @@ export default function App() {
           {activeSubVideo ? (
             <SubscriptionWatchView
               video={activeSubVideo}
+              channelAvatarUrl={
+                subscribedChannels.find((c) => c.channelId === activeSubVideo.channelId)?.avatarUrl
+              }
               upNext={subFeedVideos}
               onSelectVideo={(vid) => {
                 setActiveSubVideo(vid);
@@ -804,6 +811,7 @@ export default function App() {
               onToggleHideShorts={() => setHideShorts((prev) => !prev)}
               onRefresh={() => {
                 setRefreshingSubs(true);
+                forceSubsRefreshRef.current = true;
                 setSubsReloadTick((n) => n + 1);
               }}
               onAddChannel={handleAddSubscription}
@@ -1046,13 +1054,13 @@ export default function App() {
                         <Rss className="w-9 h-9 text-emerald-400 mx-auto mb-3" />
                         <p className="text-base font-semibold">
                           {subscribedChannels.length === 0
-                            ? 'Chưa có kênh YouTube nào được sync'
-                            : 'Không có video nào khớp tìm kiếm'}
+                            ? 'No YouTube channels synced yet'
+                            : 'No matching videos found'}
                         </p>
                         <p className="mt-1.5 text-sm text-[var(--yt-text-secondary)]">
                           {subscribedChannels.length === 0
-                            ? 'Bấm nút bên dưới để sync 1-click từ YouTube hoặc tìm thêm kênh bạn thích.'
-                            : 'Thử tắt Hide Shorts hoặc xóa từ khóa tìm kiếm.'}
+                            ? 'Click below to sync 1-click from YouTube or search and add your favorite channels.'
+                            : 'Try turning off Hide Shorts or clearing your search query.'}
                         </p>
                         <div className="mt-4 flex items-center justify-center gap-2">
                           <button
@@ -1067,7 +1075,7 @@ export default function App() {
                             onClick={() => setHomeSource('hn')}
                             className="px-4 py-2 rounded-full bg-[var(--yt-bg-elevated)] hover:bg-[var(--yt-bg-hover)] text-xs font-semibold cursor-pointer"
                           >
-                            Xem HN Recommended
+                            Browse HN Recommended
                           </button>
                         </div>
                       </>

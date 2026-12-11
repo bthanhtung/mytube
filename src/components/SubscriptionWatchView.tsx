@@ -18,6 +18,7 @@ import {
 
 interface SubscriptionWatchViewProps {
   video: SubscriptionVideo;
+  channelAvatarUrl?: string;
   upNext: SubscriptionVideo[];
   onSelectVideo: (video: SubscriptionVideo) => void;
   onBackToSubscriptions: () => void;
@@ -27,6 +28,7 @@ interface SubscriptionWatchViewProps {
 
 export function SubscriptionWatchView({
   video,
+  channelAvatarUrl,
   upNext,
   onSelectVideo,
   onBackToSubscriptions,
@@ -39,6 +41,9 @@ export function SubscriptionWatchView({
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         (e.key === 't' || e.key === 'T') &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
         document.activeElement?.tagName !== 'INPUT' &&
         document.activeElement?.tagName !== 'TEXTAREA'
       ) {
@@ -113,12 +118,20 @@ export function SubscriptionWatchView({
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="w-10 h-10 rounded-full text-sm font-bold text-white flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: getChannelColor(video.channel) }}
-                >
-                  {getChannelInitials(video.channel)}
-                </div>
+                {channelAvatarUrl ? (
+                  <img
+                    src={channelAvatarUrl}
+                    alt={video.channel}
+                    className="w-10 h-10 rounded-full object-cover bg-black shrink-0"
+                  />
+                ) : (
+                  <div
+                    className="w-10 h-10 rounded-full text-sm font-bold text-white flex items-center justify-center shrink-0"
+                    style={{ backgroundColor: getChannelColor(video.channel) }}
+                  >
+                    {getChannelInitials(video.channel)}
+                  </div>
+                )}
                 <div className="min-w-0">
                   <div className="font-semibold text-[15px] text-[var(--yt-text)] truncate">
                     {video.channel}

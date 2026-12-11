@@ -21,7 +21,7 @@ syncBtn.addEventListener('click', () => {
 
       if (res.ok) {
         statusEl.className = 'status ok';
-        statusEl.textContent = `Đã đồng bộ xong! Tìm thấy ${res.found} kênh (+${res.added} kênh mới, tổng ${res.total} kênh trên MyTube).`;
+        statusEl.textContent = `Synced! Found ${res.found} channels (+${res.added} new, ${res.total} total in MyTube).`;
       } else {
         statusEl.className = 'status err';
         statusEl.textContent = res.error || 'Sync failed.';

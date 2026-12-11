@@ -222,9 +222,9 @@ export function SubscriptionsView({
               Subscriptions · Zero Junk · Chronological
             </div>
             <p className="mt-1 text-xs sm:text-sm text-[var(--yt-text-secondary)]">
-              Đã đăng nhập YouTube trên trình duyệt? Bấm{' '}
+              Signed into YouTube on Chrome? Click{' '}
               <strong className="text-[var(--yt-text)]">Sync from your YouTube profile</strong>.
-              Chưa đăng nhập? Tìm tên kênh bên dưới rồi bấm{' '}
+              Not signed in? Search any channel name below and click{' '}
               <strong className="text-[var(--yt-text)]">Subscribe</strong>.
             </p>
           </div>
@@ -289,7 +289,7 @@ export function SubscriptionsView({
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Tìm tên kênh YouTube (vd: Fireship, VTV24, F8 Official, 3Blue1Brown...) hoặc dán link kênh"
+              placeholder="Search YouTube channels (e.g. Fireship, 3Blue1Brown, Ben Eater...) or paste a channel URL"
               className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-[var(--yt-bg)] border border-[var(--yt-border)] text-sm text-[var(--yt-text)] placeholder:text-[var(--yt-text-secondary)] focus:outline-none focus:border-[#ff6600]"
             />
             {searchInput && (
@@ -340,8 +340,8 @@ export function SubscriptionsView({
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-[var(--yt-text-secondary)]">
                 {searchResults.length > 0
-                  ? `Tìm thấy ${searchResults.length} kênh — bấm Subscribe:`
-                  : 'Không tìm thấy kênh nào. Thử gõ tên khác.'}
+                  ? `Found ${searchResults.length} channels — click Subscribe:`
+                  : 'No channels found. Try a different search term.'}
               </span>
               <button
                 type="button"
@@ -351,7 +351,7 @@ export function SubscriptionsView({
                 }}
                 className="text-xs text-[var(--yt-text-secondary)] hover:text-[var(--yt-text)] cursor-pointer"
               >
-                Đóng
+                Close
               </button>
             </div>
 
@@ -516,10 +516,10 @@ export function SubscriptionsView({
       {channels.length === 0 ? (
         <div className="py-10 px-6 rounded-2xl bg-[var(--yt-surface)] border border-[var(--yt-border)] text-center max-w-2xl mx-auto">
           <Youtube className="w-10 h-10 text-[#ff0000] mx-auto mb-3" />
-          <h2 className="text-base font-bold">Chưa có kênh nào được theo dõi</h2>
+          <h2 className="text-base font-bold">No subscribed channels yet</h2>
           <p className="mt-1.5 text-sm text-[var(--yt-text-secondary)]">
-            Nếu Chrome đã đăng nhập YouTube, bấm đồng bộ nhanh ngay bên dưới — hoặc gõ tên kênh vào
-            ô tìm kiếm ở trên (không cần đăng nhập):
+            If you are signed into YouTube on Chrome, click sync below — or search any channel
+            name above (no login required):
           </p>
           <div className="mt-4 flex items-center justify-center">
             <button
@@ -540,7 +540,7 @@ export function SubscriptionsView({
           </div>
           <div className="mt-5 pt-4 border-t border-[var(--yt-border)]">
             <div className="text-xs text-[var(--yt-text-secondary)] mb-2.5">
-              Hoặc thêm nhanh các kênh chất lượng:
+              Or quick-add curated starter channels:
             </div>
             <div className="flex flex-wrap items-center justify-center gap-2">
               {STARTER_CHANNELS.map((st) => (

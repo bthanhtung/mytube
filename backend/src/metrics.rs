@@ -1,5 +1,5 @@
-/// Lightweight zero-dependency OS resource measurement (RSS memory & CPU time)
-/// using direct POSIX `getrusage` + macOS/Linux RSS reads.
+//! Lightweight zero-dependency OS resource measurement (RSS memory & CPU time)
+//! using direct POSIX `getrusage` + macOS/Linux RSS reads.
 
 pub struct ProcessMetrics {
     pub rss_mb: f64,

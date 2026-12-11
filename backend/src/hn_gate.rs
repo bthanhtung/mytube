@@ -27,10 +27,10 @@ impl BoundedGateCache {
 
     pub fn get(&mut self, id: &str) -> Option<HnGateResult> {
         let now = Instant::now();
-        if let Some((ts, res)) = self.map.get(id) {
-            if now.duration_since(*ts) < CACHE_TTL {
-                return Some(res.clone());
-            }
+        if let Some((ts, res)) = self.map.get(id)
+            && now.duration_since(*ts) < CACHE_TTL
+        {
+            return Some(res.clone());
         }
         self.map.remove(id);
         None
@@ -38,10 +38,10 @@ impl BoundedGateCache {
 
     pub fn insert(&mut self, id: String, value: HnGateResult) {
         if !self.map.contains_key(&id) {
-            if self.order.len() >= CACHE_CAPACITY {
-                if let Some(oldest) = self.order.pop_front() {
-                    self.map.remove(&oldest);
-                }
+            if self.order.len() >= CACHE_CAPACITY
+                && let Some(oldest) = self.order.pop_front()
+            {
+                self.map.remove(&oldest);
             }
             self.order.push_back(id.clone());
         }
@@ -268,12 +268,11 @@ pub async fn verify_video_hn_gate(
 
     let mut years = BTreeSet::new();
     for h in exact_stories.iter().chain(exact_comments.iter()) {
-        if let Some(ts) = &h.created_at {
-            if ts.len() >= 4 {
-                if let Ok(y) = ts[..4].parse::<u16>() {
-                    years.insert(y);
-                }
-            }
+        if let Some(ts) = &h.created_at
+            && ts.len() >= 4
+            && let Ok(y) = ts[..4].parse::<u16>()
+        {
+            years.insert(y);
         }
     }
 
@@ -296,7 +295,7 @@ pub async fn verify_video_hn_gate(
         .map(|s| s.num_comments.unwrap_or(0))
         .sum();
 
-    exact_stories.sort_by(|a, b| b.points.unwrap_or(0).cmp(&a.points.unwrap_or(0)));
+    exact_stories.sort_by_key(|a| std::cmp::Reverse(a.points.unwrap_or(0)));
     let top_threads: Vec<HnThread> = exact_stories
         .into_iter()
         .take(5)
@@ -469,5 +468,38 @@ pub fn build_video_from_gate(res: &HnGateResult, category_override: Option<Strin
         top_threads: res.top_threads.clone(),
         notable_comments: res.notable_comments.clone(),
         user_added: true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_youtube_ids_from_all_supported_formats() {
+        assert_eq!(
+            extract_youtube_id("dQw4w9WgXcQ").as_deref(),
+            Some("dQw4w9WgXcQ")
+        );
+        assert_eq!(
+            extract_youtube_id("https://www.youtube.com/watch?v=4XpnKHJAok8&t=12s").as_deref(),
+            Some("4XpnKHJAok8")
+        );
+        assert_eq!(
+            extract_youtube_id("https://youtu.be/PUv66718DII").as_deref(),
+            Some("PUv66718DII")
+        );
+        assert_eq!(
+            extract_youtube_id("https://www.youtube-nocookie.com/embed/rX0ItVEVjHc").as_deref(),
+            Some("rX0ItVEVjHc")
+        );
+        assert_eq!(extract_youtube_id("not-a-valid-id"), None);
+    }
+
+    #[test]
+    fn infers_categories_from_titles() {
+        assert_eq!(infer_category("3Blue1Brown Neural Networks"), "AI & Math");
+        assert_eq!(infer_category("Linus Torvalds on git"), "Systems & Low-Level");
+        assert_eq!(infer_category("Rich Hickey Simple Made Easy"), "Programming Languages");
     }
 }

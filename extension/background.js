@@ -138,7 +138,7 @@ async function fetchSubscribedChannelsFromYouTube() {
   if (continuation && apiKeyMatch && clientVersionMatch) {
     const apiKey = apiKeyMatch[1];
     const clientVersion = clientVersionMatch[1];
-    for (let page = 0; page < 5 && continuation; page++) {
+    for (let page = 0; page < 20 && continuation; page++) {
       try {
         const contResp = await fetch(
           `https://www.youtube.com/youtubei/v1/browse?key=${encodeURIComponent(apiKey)}`,
@@ -172,14 +172,28 @@ async function fetchSubscribedChannelsFromYouTube() {
   const channels = Array.from(byId.values());
   if (channels.length === 0) {
     throw new Error(
-      'Không tìm thấy kênh nào — bạn chưa đăng nhập tài khoản YouTube trên Chrome (hoặc tài khoản chưa đăng ký kênh nào). Hãy mở youtube.com để đăng nhập, hoặc dùng ô "Add Channel" trên MyTube.'
+      'No subscribed channels found — make sure you are signed into YouTube in Chrome, or use "Add Channel" inside MyTube.'
     );
   }
   return channels;
 }
 
+function validateLocalOrigin(origin) {
+  let parsed;
+  try {
+    parsed = new URL(origin);
+  } catch {
+    throw new Error('Invalid MyTube origin.');
+  }
+  const allowedHost = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  if (parsed.protocol !== 'http:' || !allowedHost) {
+    throw new Error(`Blocked sync to non-local origin: ${parsed.origin}`);
+  }
+  return parsed.origin;
+}
+
 async function syncToMyTube(origin = DEFAULT_MYTUBE_ORIGIN) {
-  const safeOrigin = origin.replace(/\/+$/, '');
+  const safeOrigin = validateLocalOrigin(origin);
   const channels = await fetchSubscribedChannelsFromYouTube();
 
   let importResp;
@@ -191,7 +205,7 @@ async function syncToMyTube(origin = DEFAULT_MYTUBE_ORIGIN) {
     });
   } catch {
     throw new Error(
-      `Không kết nối được MyTube server tại ${safeOrigin}. Hãy chắc chắn mytube-server đang chạy.`
+      `Could not reach MyTube server at ${safeOrigin}. Make sure mytube-server is running.`
     );
   }
 

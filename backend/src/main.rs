@@ -11,7 +11,7 @@ use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, Request, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, post};
@@ -19,7 +19,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use tokio::sync::Mutex;
 use tower_http::compression::CompressionLayer;
-use tower_http::cors::CorsLayer;
+use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::SetResponseHeaderLayer;
 
@@ -91,12 +91,38 @@ async fn async_main() {
     let subscriptions = SubscriptionStore::load(subs_data_path);
     let video_count = catalog.len();
 
-    // Minimal connection-pooled HTTP client for live HN Algolia & YouTube oEmbed/RSS checks
+    // Minimal connection-pooled HTTP client for live HN Algolia & YouTube oEmbed/RSS checks.
+    // Custom redirect policy blocks redirects to non-public / off-allowlist internal hosts.
     let http_client = reqwest::Client::builder()
         .user_agent("MyTube-Rust/0.1 (+https://news.ycombinator.com)")
         .timeout(Duration::from_secs(10))
         .pool_max_idle_per_host(2)
         .pool_idle_timeout(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("too many redirects");
+            }
+            let host = attempt
+                .url()
+                .host_str()
+                .unwrap_or("")
+                .to_ascii_lowercase();
+            let allowed = matches!(
+                host.as_str(),
+                "youtube.com"
+                    | "www.youtube.com"
+                    | "m.youtube.com"
+                    | "youtu.be"
+                    | "hn.algolia.com"
+                    | "oauth2.googleapis.com"
+                    | "www.googleapis.com"
+            );
+            if allowed && attempt.url().scheme() == "https" {
+                attempt.follow()
+            } else {
+                attempt.error("blocked redirect to disallowed host")
+            }
+        }))
         .build()
         .expect("Failed to construct HTTP client");
 
@@ -136,12 +162,37 @@ async fn async_main() {
         .route("/health", get(health_check))
         .with_state(state);
 
+    // Restrict CORS to local MyTube origins, optional MYTUBE_ALLOWED_ORIGINS, and Chrome extensions
+    let extra_origins: Vec<String> = std::env::var("MYTUBE_ALLOWED_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let cors_layer = CorsLayer::new()
+        .allow_origin(AllowOrigin::predicate(move |origin: &HeaderValue, _| {
+            let Ok(o) = origin.to_str() else {
+                return false;
+            };
+            if o.starts_with("http://localhost:")
+                || o.starts_with("http://127.0.0.1:")
+                || o == "http://localhost"
+                || o == "http://127.0.0.1"
+                || o.starts_with("chrome-extension://")
+            {
+                return true;
+            }
+            extra_origins.iter().any(|allowed| allowed == o)
+        }))
+        .allow_methods([Method::GET, Method::POST, Method::DELETE, Method::OPTIONS])
+        .allow_headers([header::CONTENT_TYPE]);
+
     // Serve compiled Vite frontend from ./dist or ../dist if present
     let dist_dir = resolve_dist_dir();
     let mut app = Router::new()
         .nest("/api", api_router)
         .layer(CompressionLayer::new())
-        .layer(CorsLayer::permissive());
+        .layer(cors_layer);
 
     if let Some(dir) = dist_dir.clone() {
         let index_file = dir.join("index.html");
@@ -190,18 +241,17 @@ async fn async_main() {
 
 async fn redirect_ip_to_localhost(req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    if !path.starts_with("/api/") {
-        if let Some(host) = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()) {
-            if let Some(rest) = host.strip_prefix("127.0.0.1") {
-                let path_and_query = req
-                    .uri()
-                    .path_and_query()
-                    .map(|pq| pq.as_str())
-                    .unwrap_or("/");
-                let target = format!("http://localhost{rest}{path_and_query}");
-                return Redirect::temporary(&target).into_response();
-            }
-        }
+    if !path.starts_with("/api/")
+        && let Some(host) = req.headers().get(header::HOST).and_then(|v| v.to_str().ok())
+        && let Some(rest) = host.strip_prefix("127.0.0.1")
+    {
+        let path_and_query = req
+            .uri()
+            .path_and_query()
+            .map(|pq| pq.as_str())
+            .unwrap_or("/");
+        let target = format!("http://localhost{rest}{path_and_query}");
+        return Redirect::temporary(&target).into_response();
     }
     next.run(req).await
 }
@@ -214,12 +264,7 @@ fn resolve_dist_dir() -> Option<PathBuf> {
         }
     }
     let candidates = [PathBuf::from("dist"), PathBuf::from("../dist")];
-    for c in candidates {
-        if c.join("index.html").exists() {
-            return Some(c);
-        }
-    }
-    None
+    candidates.into_iter().find(|c| c.join("index.html").exists())
 }
 
 async fn shutdown_signal() {

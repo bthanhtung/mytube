@@ -63,18 +63,17 @@ impl Catalog {
         let mut videos: Vec<HnVideo> =
             serde_json::from_str(base_json).map_err(|e| format!("Failed to parse videos.json: {e}"))?;
 
-        if user_videos_path.exists() {
-            if let Ok(raw) = std::fs::read_to_string(&user_videos_path) {
-                if let Ok(extra) = serde_json::from_str::<Vec<HnVideo>>(&raw) {
-                    let mut seen: HashMap<String, ()> =
-                        videos.iter().map(|v| (v.id.clone(), ())).collect();
-                    for mut v in extra {
-                        if !seen.contains_key(&v.id) {
-                            v.user_added = true;
-                            seen.insert(v.id.clone(), ());
-                            videos.push(v);
-                        }
-                    }
+        if user_videos_path.exists()
+            && let Ok(raw) = std::fs::read_to_string(&user_videos_path)
+            && let Ok(extra) = serde_json::from_str::<Vec<HnVideo>>(&raw)
+        {
+            let mut seen: HashMap<String, ()> =
+                videos.iter().map(|v| (v.id.clone(), ())).collect();
+            for mut v in extra {
+                if !seen.contains_key(&v.id) {
+                    v.user_added = true;
+                    seen.insert(v.id.clone(), ());
+                    videos.push(v);
                 }
             }
         }
@@ -119,8 +118,8 @@ impl Catalog {
             self.entries.push(IndexedVideo::from_video(video));
         }
 
-        if persist_user_file {
-            let _ = self.save_user_videos(&self.user_videos_path);
+        if persist_user_file && let Err(e) = self.save_user_videos(&self.user_videos_path) {
+            eprintln!("Warning: failed to persist user videos: {e}");
         }
     }
 
@@ -134,9 +133,10 @@ impl Catalog {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let json = serde_json::to_string_pretty(&user_vids)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        std::fs::write(path, json)
+        let json = serde_json::to_string_pretty(&user_vids).map_err(std::io::Error::other)?;
+        let tmp_path = path.with_extension("json.tmp");
+        std::fs::write(&tmp_path, json)?;
+        std::fs::rename(&tmp_path, path)
     }
 
     pub fn query(&self, params: &VideoQueryParams) -> Vec<HnVideoSummary> {
@@ -181,16 +181,16 @@ impl Catalog {
                     return false;
                 }
 
-                if let Some(ref cat) = cat_filter {
-                    if entry.category_lower.as_ref() != cat.as_str() {
-                        return false;
-                    }
+                if let Some(ref cat) = cat_filter
+                    && entry.category_lower.as_ref() != cat.as_str()
+                {
+                    return false;
                 }
 
-                if let Some(ref ch) = chan_filter {
-                    if entry.channel_lower.as_ref() != ch.as_str() {
-                        return false;
-                    }
+                if let Some(ref ch) = chan_filter
+                    && entry.channel_lower.as_ref() != ch.as_str()
+                {
+                    return false;
                 }
 
                 if !era_filter.is_empty() && era_filter != "all" {
@@ -245,17 +245,21 @@ impl Catalog {
                     .cmp(&a.video.years_recommended.len())
                     .then_with(|| b.video.year_span.cmp(&a.video.year_span))
             }),
-            "points" => matched.sort_by(|a, b| b.video.hn_total_points.cmp(&a.video.hn_total_points)),
-            "shortest" => matched.sort_by(|a, b| {
-                let da = if a.video.duration_seconds == 0 { u32::MAX } else { a.video.duration_seconds };
-                let db = if b.video.duration_seconds == 0 { u32::MAX } else { b.video.duration_seconds };
-                da.cmp(&db)
+            "points" => matched.sort_by_key(|a| std::cmp::Reverse(a.video.hn_total_points)),
+            "shortest" => matched.sort_by_key(|a| {
+                if a.video.duration_seconds == 0 {
+                    u32::MAX
+                } else {
+                    a.video.duration_seconds
+                }
             }),
-            "longest" => matched.sort_by(|a, b| b.video.duration_seconds.cmp(&a.video.duration_seconds)),
-            "oldest" => matched.sort_by(|a, b| {
-                let ya = a.video.years_recommended.first().copied().unwrap_or(a.video.upload_year);
-                let yb = b.video.years_recommended.first().copied().unwrap_or(b.video.upload_year);
-                ya.cmp(&yb)
+            "longest" => matched.sort_by_key(|a| std::cmp::Reverse(a.video.duration_seconds)),
+            "oldest" => matched.sort_by_key(|a| {
+                a.video
+                    .years_recommended
+                    .first()
+                    .copied()
+                    .unwrap_or(a.video.upload_year)
             }),
             _ => matched.sort_by(|a, b| {
                 b.perennial_score

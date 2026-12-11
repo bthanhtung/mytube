@@ -146,17 +146,17 @@ export function YouTubeSyncModal({
           {tab === 'extension' && (
             <div className="flex flex-col gap-3 leading-relaxed">
               <p className="text-[var(--yt-text)]/90 text-sm">
-                Cài <strong>MyTube Sync Extension</strong> vào Chrome 1 lần duy nhất (0 cần Google Cloud, 0 cần Console) — sau đó bấm nút đỏ <strong>Sync from your YouTube profile</strong> là tự sync trong <strong>đúng 1 click</strong>!
+                Install the <strong>MyTube Sync Extension</strong> in Chrome once (no Google Cloud, no API key needed) — then click <strong>Sync from your YouTube profile</strong> to sync in <strong>1 click</strong>!
               </p>
               <ol className="list-decimal list-inside space-y-2 text-[var(--yt-text-secondary)]">
                 <li>
-                  Mở tab mới gõ: <code className="px-1.5 py-0.5 rounded bg-[var(--yt-bg-elevated)] text-[var(--yt-text)]">chrome://extensions</code>
+                  Open a new tab and go to: <code className="px-1.5 py-0.5 rounded bg-[var(--yt-bg-elevated)] text-[var(--yt-text)]">chrome://extensions</code>
                 </li>
                 <li>
-                  Bật công tắc <strong>Developer mode</strong> ở góc trên bên phải.
+                  Enable <strong>Developer mode</strong> in the top-right corner.
                 </li>
                 <li>
-                  Bấm <strong>Load unpacked</strong> → chọn thư mục extension này:
+                  Click <strong>Load unpacked</strong> → select this extension directory:
                   <div className="mt-1.5 flex items-center gap-2">
                     <code className="flex-1 px-2.5 py-2 rounded-lg bg-[var(--yt-bg)] border border-[var(--yt-border)] font-mono text-[11px] truncate text-[var(--yt-text)]">
                       {extensionPath}
@@ -172,7 +172,7 @@ export function YouTubeSyncModal({
                   </div>
                 </li>
                 <li>
-                  Quay lại MyTube bấm <strong>F5 (Refresh)</strong> → từ giờ bấm <strong>Sync from your YouTube profile</strong> là tự động 100% trong 1 click!
+                  Return to MyTube and press <strong>F5 (Refresh)</strong> — from now on, clicking <strong>Sync from your YouTube profile</strong> syncs automatically in 1 click!
                 </li>
               </ol>
             </div>
@@ -181,11 +181,11 @@ export function YouTubeSyncModal({
           {tab === 'oauth' && (
             <div className="flex flex-col gap-3 leading-relaxed">
               <p className="text-[var(--yt-text)]/90">
-                Khi bạn deploy MyTube cho nhiều user, chỉ cần điền <strong>Google OAuth Client ID &amp; Secret</strong> vào file <code>.env</code> — lúc đó bấm nút <strong>Sync from your YouTube profile</strong> sẽ tự mở cửa sổ chọn tài khoản Google và đồng bộ trong <strong>đúng 1 click</strong> (không hiện bảng này nữa!).
+                When deploying MyTube for multiple users, add your <strong>Google OAuth Client ID &amp; Secret</strong> to <code>.env</code> — clicking <strong>Sync from your YouTube profile</strong> will then open the Google account chooser and sync in <strong>1 click</strong> (skipping this modal).
               </p>
               <ol className="list-decimal list-inside space-y-1.5 text-[var(--yt-text-secondary)]">
                 <li>
-                  Bật{' '}
+                  Enable{' '}
                   <a
                     href="https://console.cloud.google.com/apis/library/youtube.googleapis.com"
                     target="_blank"
@@ -194,12 +194,12 @@ export function YouTubeSyncModal({
                   >
                     YouTube Data API v3
                   </a>{' '}
-                  trên Google Cloud Console.
+                  in Google Cloud Console.
                 </li>
                 <li>
-                  Tạo Web OAuth Client ID với Redirect URI: <code>{redirectUri}</code>
+                  Create a Web OAuth Client ID with Redirect URI: <code>{redirectUri}</code>
                 </li>
-                <li>Tạo file <code>.env</code> ở thư mục MyTube rồi restart <code>mytube-server</code>:</li>
+                <li>Create a <code>.env</code> file in the MyTube directory and restart <code>mytube-server</code>:</li>
               </ol>
               <div className="relative">
                 <pre className="p-3 rounded-xl bg-[var(--yt-bg)] border border-[var(--yt-border)] font-mono text-[11px] overflow-x-auto">
@@ -220,7 +220,7 @@ export function YouTubeSyncModal({
           {tab === 'csv' && (
             <div className="py-4 text-center flex flex-col items-center gap-3">
               <p className="text-[var(--yt-text-secondary)] max-w-md">
-                Nếu bạn đã có sẵn file <code>subscriptions.csv</code> từ Google Takeout, chọn file để import toàn bộ kênh ngay:
+                Already have a <code>subscriptions.csv</code> file from Google Takeout? Select it below to import all your channels at once:
               </p>
               <input
                 ref={fileInputRef}

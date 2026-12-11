@@ -82,28 +82,56 @@ impl SubscriptionStore {
     }
 
     pub fn add_channel(&mut self, channel: SubscribedChannel) -> bool {
-        if self
+        if let Some(existing) = self
             .channels
-            .iter()
-            .any(|c| c.channel_id == channel.channel_id)
+            .iter_mut()
+            .find(|c| c.channel_id == channel.channel_id)
         {
+            let mut updated = false;
+            if existing.avatar_url.is_empty() && !channel.avatar_url.is_empty() {
+                existing.avatar_url = channel.avatar_url;
+                updated = true;
+            }
+            if existing.name == existing.channel_id && channel.name != channel.channel_id {
+                existing.name = channel.name;
+                updated = true;
+            }
+            if updated && let Err(e) = self.save(&self.file_path) {
+                eprintln!("Warning: failed to persist subscriptions: {e}");
+            }
             return false;
         }
         self.channels.push(channel);
-        let _ = self.save(&self.file_path);
+        if let Err(e) = self.save(&self.file_path) {
+            eprintln!("Warning: failed to persist subscriptions: {e}");
+        }
         true
     }
 
     pub fn add_many(&mut self, incoming: Vec<SubscribedChannel>) -> usize {
         let mut added = 0;
+        let mut updated = false;
         for ch in incoming {
-            if !self.channels.iter().any(|c| c.channel_id == ch.channel_id) {
+            if let Some(existing) = self
+                .channels
+                .iter_mut()
+                .find(|c| c.channel_id == ch.channel_id)
+            {
+                if existing.avatar_url.is_empty() && !ch.avatar_url.is_empty() {
+                    existing.avatar_url = ch.avatar_url;
+                    updated = true;
+                }
+                if existing.name == existing.channel_id && ch.name != ch.channel_id {
+                    existing.name = ch.name;
+                    updated = true;
+                }
+            } else {
                 self.channels.push(ch);
                 added += 1;
             }
         }
-        if added > 0 {
-            let _ = self.save(&self.file_path);
+        if (added > 0 || updated) && let Err(e) = self.save(&self.file_path) {
+            eprintln!("Warning: failed to persist subscriptions: {e}");
         }
         added
     }
@@ -113,7 +141,9 @@ impl SubscriptionStore {
         self.channels.retain(|c| c.channel_id != channel_id);
         self.feed_cache.remove(channel_id);
         if self.channels.len() != before {
-            let _ = self.save(&self.file_path);
+            if let Err(e) = self.save(&self.file_path) {
+                eprintln!("Warning: failed to persist subscriptions: {e}");
+            }
             true
         } else {
             false
@@ -162,9 +192,10 @@ impl SubscriptionStore {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let json = serde_json::to_string_pretty(&self.channels)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?;
-        std::fs::write(path, json)
+        let json = serde_json::to_string_pretty(&self.channels).map_err(std::io::Error::other)?;
+        let tmp_path = path.with_extension("json.tmp");
+        std::fs::write(&tmp_path, json)?;
+        std::fs::rename(&tmp_path, path)
     }
 }
 
@@ -204,16 +235,8 @@ pub async fn resolve_channel(client: &Client, raw_input: &str) -> Result<Subscri
         });
     }
 
-    // 2. Build a fetchable YouTube page URL from @handle, URL, or bare handle name
-    let page_url = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
-        trimmed.to_string()
-    } else if trimmed.starts_with('@') {
-        format!("https://www.youtube.com/{trimmed}")
-    } else if trimmed.contains("youtube.com/") || trimmed.contains("youtu.be/") {
-        format!("https://{trimmed}")
-    } else {
-        format!("https://www.youtube.com/@{trimmed}")
-    };
+    // 2. Build and strictly validate a YouTube-only URL to prevent SSRF
+    let page_url = build_safe_youtube_url(trimmed)?;
 
     let html = client
         .get(&page_url)
@@ -244,6 +267,54 @@ pub async fn resolve_channel(client: &Client, raw_input: &str) -> Result<Subscri
         avatar_url: String::new(),
         added_at: now_unix_secs(),
     })
+}
+
+pub fn is_allowed_youtube_host(host: &str) -> bool {
+    matches!(
+        host.to_ascii_lowercase().as_str(),
+        "youtube.com" | "www.youtube.com" | "m.youtube.com" | "youtu.be"
+    )
+}
+
+/// Strictly normalize and validate user-provided channel URLs or handles to YouTube hosts only.
+pub fn build_safe_youtube_url(raw_input: &str) -> Result<String, String> {
+    let trimmed = raw_input.trim();
+    if trimmed.is_empty() {
+        return Err("Please enter a YouTube channel URL, @handle, or channel ID.".to_string());
+    }
+
+    let candidate = if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else if trimmed.starts_with('@') {
+        format!("https://www.youtube.com/{trimmed}")
+    } else if trimmed.contains("youtube.com/") || trimmed.contains("youtu.be/") {
+        format!("https://{trimmed}")
+    } else if trimmed.contains("://") {
+        return Err("Only YouTube URLs (youtube.com / youtu.be) or @handles are allowed.".to_string());
+    } else {
+        format!("https://www.youtube.com/@{trimmed}")
+    };
+
+    let mut parsed = reqwest::Url::parse(&candidate)
+        .map_err(|_| "Invalid YouTube URL or handle.".to_string())?;
+
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("Only http/https YouTube URLs are allowed.".to_string());
+    }
+    if !parsed.username().is_empty() || parsed.password().is_some() || parsed.port().is_some() {
+        return Err("Invalid YouTube URL.".to_string());
+    }
+    let Some(host) = parsed.host_str() else {
+        return Err("Invalid YouTube URL.".to_string());
+    };
+    if !is_allowed_youtube_host(host) {
+        return Err(
+            "Only YouTube URLs (youtube.com, www.youtube.com, m.youtube.com, youtu.be) are allowed."
+                .to_string(),
+        );
+    }
+    let _ = parsed.set_scheme("https");
+    Ok(parsed.to_string())
 }
 
 fn extract_direct_channel_id(input: &str) -> Option<String> {
@@ -582,12 +653,11 @@ fn extract_tag_text(xml: &str, tag: &str) -> Option<String> {
 
     let start_idx = if let Some(i) = xml.find(&open) {
         i + open.len()
-    } else if let Some(i) = xml.find(&open_attr) {
+    } else {
+        let i = xml.find(&open_attr)?;
         let rest = &xml[i..];
         let gt = rest.find('>')?;
         i + gt + 1
-    } else {
-        return None;
     };
 
     let rest = &xml[start_idx..];
@@ -671,67 +741,65 @@ fn collect_channel_renderers(val: &serde_json::Value, out: &mut Vec<ChannelSearc
     }
     match val {
         serde_json::Value::Object(map) => {
-            if let Some(cr) = map.get("channelRenderer") {
-                if let Some(cid) = cr
+            if let Some(cr) = map.get("channelRenderer")
+                && let Some(cid) = cr
                     .get("channelId")
                     .and_then(|v| v.as_str())
                     .filter(|s| is_valid_channel_id(s))
-                {
-                    if !out.iter().any(|c| c.channel_id == cid) {
-                        let name = cr
-                            .get("title")
-                            .and_then(|v| v.get("simpleText"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or(cid)
-                            .trim()
-                            .to_string();
+                && !out.iter().any(|c| c.channel_id == cid)
+            {
+                let name = cr
+                    .get("title")
+                    .and_then(|v| v.get("simpleText"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(cid)
+                    .trim()
+                    .to_string();
 
-                        let sub_text = cr
-                            .get("subscriberCountText")
-                            .and_then(|v| v.get("simpleText"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .trim()
-                            .to_string();
+                let sub_text = cr
+                    .get("subscriberCountText")
+                    .and_then(|v| v.get("simpleText"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
 
-                        let vid_text = cr
-                            .get("videoCountText")
-                            .and_then(|v| v.get("simpleText"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .trim()
-                            .to_string();
+                let vid_text = cr
+                    .get("videoCountText")
+                    .and_then(|v| v.get("simpleText"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .trim()
+                    .to_string();
 
-                        // YouTube puts @handle in subscriberCountText and "X subscribers" in videoCountText
-                        let (handle, subscribers) = if sub_text.starts_with('@') {
-                            (sub_text, vid_text)
-                        } else {
-                            (String::new(), sub_text)
-                        };
+                // YouTube puts @handle in subscriberCountText and "X subscribers" in videoCountText
+                let (handle, subscribers) = if sub_text.starts_with('@') {
+                    (sub_text, vid_text)
+                } else {
+                    (String::new(), sub_text)
+                };
 
-                        let mut avatar_url = cr
-                            .get("thumbnail")
-                            .and_then(|v| v.get("thumbnails"))
-                            .and_then(|v| v.as_array())
-                            .and_then(|arr| arr.last())
-                            .and_then(|t| t.get("url"))
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if avatar_url.starts_with("//") {
-                            avatar_url = format!("https:{avatar_url}");
-                        }
-
-                        out.push(ChannelSearchResult {
-                            url: format!("https://www.youtube.com/channel/{cid}"),
-                            channel_id: cid.to_string(),
-                            name,
-                            handle,
-                            subscribers,
-                            avatar_url,
-                        });
-                    }
+                let mut avatar_url = cr
+                    .get("thumbnail")
+                    .and_then(|v| v.get("thumbnails"))
+                    .and_then(|v| v.as_array())
+                    .and_then(|arr| arr.last())
+                    .and_then(|t| t.get("url"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if avatar_url.starts_with("//") {
+                    avatar_url = format!("https:{avatar_url}");
                 }
+
+                out.push(ChannelSearchResult {
+                    url: format!("https://www.youtube.com/channel/{cid}"),
+                    channel_id: cid.to_string(),
+                    name,
+                    handle,
+                    subscribers,
+                    avatar_url,
+                });
             }
             for v in map.values() {
                 collect_channel_renderers(v, out);
@@ -749,5 +817,118 @@ fn collect_channel_renderers(val: &serde_json::Value, out: &mut Vec<ChannelSearc
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blocks_ssrf_and_allows_youtube_hosts_only() {
+        assert!(build_safe_youtube_url("http://127.0.0.1:3001/api/health").is_err());
+        assert!(build_safe_youtube_url("http://169.254.169.254/latest/meta-data/").is_err());
+        assert!(build_safe_youtube_url("https://evil.example.com/@3blue1brown").is_err());
+        assert!(build_safe_youtube_url("https://user:pass@www.youtube.com/@3blue1brown").is_err());
+        assert!(build_safe_youtube_url("https://www.youtube.com:8443/@3blue1brown").is_err());
+        assert!(build_safe_youtube_url("file:///etc/passwd").is_err());
+
+        assert_eq!(
+            build_safe_youtube_url("@3blue1brown").unwrap(),
+            "https://www.youtube.com/@3blue1brown"
+        );
+        assert_eq!(
+            build_safe_youtube_url("http://youtube.com/@Fireship").unwrap(),
+            "https://youtube.com/@Fireship"
+        );
+    }
+
+    #[test]
+    fn parses_bulk_import_json_and_csv() {
+        let csv = "Channel Id,Channel Url,Channel Title\nUCYO_jab_esuFRV4b17AJtAw,http://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw,3Blue1Brown\n";
+        let entries = parse_bulk_import(csv);
+        assert_eq!(entries.len(), 1);
+        match &entries[0] {
+            ParsedImportEntry::Resolved(ch) => {
+                assert_eq!(ch.channel_id, "UCYO_jab_esuFRV4b17AJtAw");
+                assert_eq!(ch.name, "3Blue1Brown");
+            }
+            _ => panic!("expected resolved CSV channel"),
+        }
+
+        let json = r#"[{"channelId":"UCsBjURrPoezykLs9EqgamOA","name":"Fireship","avatarUrl":"https://yt3.ggpht.com/a.jpg"}]"#;
+        let entries = parse_bulk_import(json);
+        assert_eq!(entries.len(), 1);
+        match &entries[0] {
+            ParsedImportEntry::Resolved(ch) => {
+                assert_eq!(ch.channel_id, "UCsBjURrPoezykLs9EqgamOA");
+                assert_eq!(ch.avatar_url, "https://yt3.ggpht.com/a.jpg");
+            }
+            _ => panic!("expected resolved JSON channel"),
+        }
+    }
+
+    #[test]
+    fn parses_youtube_atom_feed_and_flags_shorts() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+        <feed>
+          <entry>
+            <yt:videoId>4XpnKHJAok8</yt:videoId>
+            <title>Tech Talk: Linus Torvalds on git</title>
+            <author><name>Google</name></author>
+            <published>2026-12-01T10:00:00+00:00</published>
+            <media:group>
+              <media:description>Deep dive into git</media:description>
+              <media:community><media:statistics views="12345"/></media:community>
+            </media:group>
+          </entry>
+          <entry>
+            <yt:videoId>dQw4w9WgXcQ</yt:videoId>
+            <title>Quick clip #shorts</title>
+            <link rel="alternate" href="https://www.youtube.com/shorts/dQw4w9WgXcQ"/>
+            <author><name>Google</name></author>
+            <published>2026-12-02T10:00:00+00:00</published>
+          </entry>
+        </feed>"#;
+        let ch = SubscribedChannel {
+            channel_id: "UCYO_jab_esuFRV4b17AJtAw".to_string(),
+            name: "Google".to_string(),
+            url: "https://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw".to_string(),
+            avatar_url: String::new(),
+            added_at: 0,
+        };
+        let vids = parse_youtube_atom_feed(xml, &ch);
+        assert_eq!(vids.len(), 2);
+        assert_eq!(vids[0].id, "4XpnKHJAok8");
+        assert_eq!(vids[0].views, 12345);
+        assert!(!vids[0].is_short);
+        assert!(vids[1].is_short);
+    }
+
+    #[test]
+    fn backfills_avatar_on_resync_and_persists_atomically() {
+        let tmp = std::env::temp_dir().join(format!("mytube-subs-test-{}.json", now_unix_secs()));
+        let _ = std::fs::remove_file(&tmp);
+        let mut store = SubscriptionStore::load(tmp.clone());
+        let first = SubscribedChannel {
+            channel_id: "UCYO_jab_esuFRV4b17AJtAw".to_string(),
+            name: "3Blue1Brown".to_string(),
+            url: "https://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw".to_string(),
+            avatar_url: String::new(),
+            added_at: 1,
+        };
+        assert!(store.add_channel(first));
+
+        let enriched = SubscribedChannel {
+            channel_id: "UCYO_jab_esuFRV4b17AJtAw".to_string(),
+            name: "3Blue1Brown".to_string(),
+            url: "https://www.youtube.com/channel/UCYO_jab_esuFRV4b17AJtAw".to_string(),
+            avatar_url: "https://yt3.ggpht.com/3b1b.jpg".to_string(),
+            added_at: 2,
+        };
+        assert_eq!(store.add_many(vec![enriched]), 0);
+        let reloaded = SubscriptionStore::load(tmp.clone());
+        assert_eq!(reloaded.list_channels()[0].avatar_url, "https://yt3.ggpht.com/3b1b.jpg");
+        let _ = std::fs::remove_file(&tmp);
     }
 }
